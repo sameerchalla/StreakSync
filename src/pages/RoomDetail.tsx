@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useMemo } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
@@ -17,8 +17,9 @@ import {
   UserX,
   Check,
   LogOut,
+  Clock,
 } from 'lucide-react'
-import { getStreakFireEmoji, getStreakMilestone, calculateStreak } from '../lib/streakUtils'
+import { getStreakFireEmoji, getStreakMilestone, calculateStreak, calculateLongestStreak } from '../lib/streakUtils'
 import { getBrowserTimezone, todayInTimezone } from '../lib/timezone'
 import { clsx } from 'clsx'
 import { toast } from 'sonner'
@@ -194,25 +195,47 @@ export function RoomDetail() {
     },
   })
 
-  // Fetch room check-ins to know if any check-ins exist
+  // Fetch room check-ins (user_id + date) for quorum-aware room streak calculation
   const { data: roomCheckIns = [] } = useQuery({
     queryKey: ['room-checkins', id],
     queryFn: async () => {
       if (!id) return []
       const { data, error } = await supabase
         .from('check_ins')
-        .select('check_in_date')
+        .select('user_id, check_in_date')
         .eq('room_id', id)
         .eq('completed', true)
       if (error) throw error
-      return data?.map((c: any) => c.check_in_date) || []
+      return data || []
     },
     enabled: !!id,
   })
 
-  // Use authoritative quorum-aware room streaks computed by DB triggers
-  const roomCurrentStreak = room?.current_room_streak ?? 0
-  const roomLongestStreak = room?.max_room_streak ?? 0
+  // Compute quorum-aware room streaks using streak_min_members
+  const { streak: roomCurrentStreak, longestStreak: roomLongestStreak } = useMemo(() => {
+    if (!roomCheckIns.length) return { streak: 0, longestStreak: 0 }
+
+    const quorum = room?.streak_min_members || 1
+    const dailyUsers: Record<string, Set<string>> = {}
+    for (const ci of roomCheckIns as Array<{ user_id: string; check_in_date: string }>) {
+      if (!dailyUsers[ci.check_in_date]) dailyUsers[ci.check_in_date] = new Set()
+      dailyUsers[ci.check_in_date].add(ci.user_id)
+    }
+
+    const qualifyingDates = Object.entries(dailyUsers)
+      .filter(([, users]) => users.size >= quorum)
+      .map(([date]) => date)
+
+    if (!qualifyingDates.length) return { streak: 0, longestStreak: 0 }
+
+    const tz = profile?.timezone || getBrowserTimezone()
+    const todayStr = todayInTimezone(tz)
+
+    return {
+      streak: calculateStreak(qualifyingDates, todayStr),
+      longestStreak: calculateLongestStreak(qualifyingDates),
+    }
+  }, [roomCheckIns, room?.streak_min_members, profile?.timezone])
 
   // Fetch leaderboard
   const { data: leaderboard = [] } = useQuery({
@@ -258,6 +281,7 @@ export function RoomDetail() {
           avatar_url: m.profiles?.avatar_url || null,
           streak: calculateStreak(dates, todayStr),
           total_checkins: dates.length,
+          checked_in_today: dates.includes(todayStr),
         }
       })
 
@@ -721,6 +745,139 @@ export function RoomDetail() {
           </button>
         </div>
       )}
+
+      {/* Today's Accountability - Only for members and owners */}
+      {(isMember.data || isOwner) && leaderboard.length > 0 && (() => {
+        const checkedInMembers = leaderboard.filter((m: any) => m.checked_in_today)
+        const waitingMembers = leaderboard.filter((m: any) => !m.checked_in_today)
+        const completionPct = Math.round((checkedInMembers.length / leaderboard.length) * 100)
+        const quorum = displayRoom.streak_min_members || 1
+        const quorumMet = checkedInMembers.length >= quorum
+
+        return (
+          <div className="bg-surface rounded-xl border border-border overflow-hidden">
+            <div className="p-4 border-b border-border">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <div className="flex items-center gap-2">
+                  <Users className="w-5 h-5 text-primary" />
+                  <h2 className="font-semibold text-text">Today's Accountability</h2>
+                </div>
+                <div className="flex items-center gap-2 text-sm">
+                  {quorum > 1 && (
+                    <span
+                      className={clsx(
+                        'px-2.5 py-0.5 rounded-full text-xs font-medium',
+                        quorumMet
+                          ? 'bg-success/15 text-success'
+                          : 'bg-warning/15 text-warning'
+                      )}
+                    >
+                      {quorumMet ? `Quorum met (${quorum})` : `Need ${quorum} for streak`}
+                    </span>
+                  )}
+                  <span className="font-mono font-semibold text-text">
+                    {checkedInMembers.length}
+                    <span className="text-muted font-normal"> / {leaderboard.length}</span>
+                  </span>
+                </div>
+              </div>
+
+              <div className="h-2 bg-border rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-success rounded-full transition-all duration-500"
+                  style={{ width: `${completionPct}%` }}
+                />
+              </div>
+            </div>
+
+            <div className="grid md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-border">
+              {/* Checked In Today */}
+              <div className="p-4">
+                <div className="flex items-center justify-between mb-3">
+                  <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-success">
+                    <CheckCircle className="w-4 h-4" />
+                    Checked In ({checkedInMembers.length})
+                  </span>
+                </div>
+                {checkedInMembers.length === 0 ? (
+                  <p className="text-sm text-muted py-3">No one has checked in yet today.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {checkedInMembers.map((member: any) => (
+                      <div
+                        key={member.id}
+                        className="flex items-center gap-3 p-2.5 rounded-lg bg-success/10 border border-success/20"
+                      >
+                        <div className="w-8 h-8 rounded-full bg-gradient-to-br from-primary to-accent flex items-center justify-center text-white font-bold text-xs shrink-0">
+                          {member.avatar_url ? (
+                            <img src={member.avatar_url} alt="" className="w-full h-full rounded-full object-cover" />
+                          ) : (
+                            (member.display_name?.charAt(0) || member.username?.charAt(0) || '?').toUpperCase()
+                          )}
+                        </div>
+                        <div className="flex-1 min-w-0 flex items-center gap-1.5">
+                          <span className="text-sm font-medium text-text truncate">
+                            {member.display_name}
+                          </span>
+                          {member.id === user?.id && (
+                            <span className="text-[10px] bg-primary text-white px-1.5 py-0.5 rounded-full shrink-0">
+                              You
+                            </span>
+                          )}
+                        </div>
+                        <CheckCircle className="w-4 h-4 text-success shrink-0" />
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Not Checked In Today */}
+              <div className="p-4">
+                <div className="flex items-center justify-between mb-3">
+                  <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted">
+                    <Clock className="w-4 h-4" />
+                    Waiting On ({waitingMembers.length})
+                  </span>
+                </div>
+                {waitingMembers.length === 0 ? (
+                  <p className="text-sm text-success font-medium py-3">
+                    Everyone checked in today!
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {waitingMembers.map((member: any) => (
+                      <div
+                        key={member.id}
+                        className="flex items-center gap-3 p-2.5 rounded-lg bg-background border border-border"
+                      >
+                        <div className="w-8 h-8 rounded-full bg-surface-hover flex items-center justify-center text-muted font-bold text-xs shrink-0">
+                          {member.avatar_url ? (
+                            <img src={member.avatar_url} alt="" className="w-full h-full rounded-full object-cover opacity-75" />
+                          ) : (
+                            (member.display_name?.charAt(0) || member.username?.charAt(0) || '?').toUpperCase()
+                          )}
+                        </div>
+                        <div className="flex-1 min-w-0 flex items-center gap-1.5">
+                          <span className="text-sm font-medium text-muted truncate">
+                            {member.display_name}
+                          </span>
+                          {member.id === user?.id && (
+                            <span className="text-[10px] bg-primary text-white px-1.5 py-0.5 rounded-full shrink-0">
+                              You
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-xs text-muted shrink-0">Pending</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )
+      })()}
 
       {/* Leaderboard - Only for members and owners */}
       {(isMember.data || isOwner) && (
