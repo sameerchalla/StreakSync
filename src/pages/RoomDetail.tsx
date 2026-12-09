@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react'
+import { useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
@@ -18,7 +18,7 @@ import {
   Check,
   LogOut,
 } from 'lucide-react'
-import { getStreakFireEmoji, getStreakMilestone, calculateStreak, calculateLongestStreak } from '../lib/streakUtils'
+import { getStreakFireEmoji, getStreakMilestone, calculateStreak } from '../lib/streakUtils'
 import { getBrowserTimezone, todayInTimezone } from '../lib/timezone'
 import { clsx } from 'clsx'
 import { toast } from 'sonner'
@@ -167,7 +167,7 @@ export function RoomDetail() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['join-request', id] })
       queryClient.invalidateQueries({ queryKey: ['pending-requests', id] })
-      queryClient.invalidateQueries({ queryKey: ['joined-rooms'] })
+      queryClient.invalidateQueries({ queryKey: ['my-rooms'] })
       queryClient.invalidateQueries({ queryKey: ['rooms'] })
       queryClient.invalidateQueries({ queryKey: ['room-with-stats', id] })
       queryClient.invalidateQueries({ queryKey: ['room-leaderboard', id] })
@@ -194,7 +194,7 @@ export function RoomDetail() {
     },
   })
 
-  // Fetch room check-ins for calculating room streak
+  // Fetch room check-ins to know if any check-ins exist
   const { data: roomCheckIns = [] } = useQuery({
     queryKey: ['room-checkins', id],
     queryFn: async () => {
@@ -203,20 +203,16 @@ export function RoomDetail() {
         .from('check_ins')
         .select('check_in_date')
         .eq('room_id', id)
+        .eq('completed', true)
       if (error) throw error
       return data?.map((c: any) => c.check_in_date) || []
     },
     enabled: !!id,
   })
 
-  // Calculate room current streak and longest streak
-  const { streak: roomCurrentStreak, longestStreak: roomLongestStreak } = useMemo(() => {
-    if (!roomCheckIns.length) return { streak: 0, longestStreak: 0 }
-    return {
-      streak: calculateStreak(roomCheckIns),
-      longestStreak: calculateLongestStreak(roomCheckIns),
-    }
-  }, [roomCheckIns])
+  // Use authoritative quorum-aware room streaks computed by DB triggers
+  const roomCurrentStreak = room?.current_room_streak ?? 0
+  const roomLongestStreak = room?.max_room_streak ?? 0
 
   // Fetch leaderboard
   const { data: leaderboard = [] } = useQuery({
@@ -243,6 +239,9 @@ export function RoomDetail() {
         .eq('completed', true)
       if (ciErr) throw ciErr
 
+      const tz = profile?.timezone || getBrowserTimezone()
+      const todayStr = todayInTimezone(tz)
+
       const rows = members.map((m: any) => {
         const dates = Array.from(
           new Set(
@@ -257,7 +256,7 @@ export function RoomDetail() {
           username: m.profiles?.username || '',
           display_name: m.profiles?.display_name || m.profiles?.username || 'Member',
           avatar_url: m.profiles?.avatar_url || null,
-          streak: calculateStreak(dates),
+          streak: calculateStreak(dates, todayStr),
           total_checkins: dates.length,
         }
       })
@@ -284,7 +283,7 @@ export function RoomDetail() {
     onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ['is-member', id] })
       queryClient.invalidateQueries({ queryKey: ['join-request', id] })
-      queryClient.invalidateQueries({ queryKey: ['joined-rooms'] })
+      queryClient.invalidateQueries({ queryKey: ['my-rooms'] })
       queryClient.invalidateQueries({ queryKey: ['user-rooms'] })
       queryClient.invalidateQueries({ queryKey: ['room-with-stats', id] })
       if (res.isPrivate) {
@@ -333,7 +332,7 @@ export function RoomDetail() {
       queryClient.invalidateQueries({ queryKey: ['user-rooms'] })
       queryClient.invalidateQueries({ queryKey: ['user-room-streaks'] })
       queryClient.invalidateQueries({ queryKey: ['today-checkins'] })
-      queryClient.invalidateQueries({ queryKey: ['joined-rooms'] })
+      queryClient.invalidateQueries({ queryKey: ['my-rooms'] })
       queryClient.invalidateQueries({ queryKey: ['is-member', id] })
       toast.success(`Checked in to ${room?.name || 'room'}! 🔥`)
       setShowConfetti(true)
@@ -352,7 +351,7 @@ export function RoomDetail() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['is-member', id] })
-      queryClient.invalidateQueries({ queryKey: ['joined-rooms'] })
+      queryClient.invalidateQueries({ queryKey: ['my-rooms'] })
       queryClient.invalidateQueries({ queryKey: ['user-rooms'] })
       queryClient.invalidateQueries({ queryKey: ['room-with-stats', id] })
       toast.success('You have left the room')
@@ -608,10 +607,10 @@ export function RoomDetail() {
                     <div className="flex gap-2">
                       <button
                         onClick={() => acceptMutation.mutate(request.id)}
-                        disabled={acceptMutation.isPending}
+                        disabled={acceptMutation.isPending && acceptMutation.variables === request.id}
                         className="flex items-center gap-1 px-3 py-1.5 text-sm bg-success/10 text-success rounded-lg hover:bg-success/20 transition-colors disabled:opacity-50"
                       >
-                        {acceptMutation.isPending ? (
+                        {acceptMutation.isPending && acceptMutation.variables === request.id ? (
                           <Loader2 className="w-3 h-3 animate-spin" />
                         ) : (
                           <Check className="w-3 h-3" />
@@ -620,10 +619,10 @@ export function RoomDetail() {
                       </button>
                       <button
                         onClick={() => rejectMutation.mutate(request.id)}
-                        disabled={rejectMutation.isPending}
+                        disabled={rejectMutation.isPending && rejectMutation.variables === request.id}
                         className="flex items-center gap-1 px-3 py-1.5 text-sm bg-danger/10 text-danger rounded-lg hover:bg-danger/20 transition-colors disabled:opacity-50"
                       >
-                        {rejectMutation.isPending ? (
+                        {rejectMutation.isPending && rejectMutation.variables === request.id ? (
                           <Loader2 className="w-3 h-3 animate-spin" />
                         ) : (
                           <UserX className="w-3 h-3" />

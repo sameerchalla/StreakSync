@@ -110,7 +110,9 @@ export async function getMyJoinRequest(roomId: string, userId: string) {
     .select('*')
     .eq('room_id', roomId)
     .eq('user_id', userId)
-    .single()
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
 
   if (error) return null
   return data
@@ -241,7 +243,7 @@ export async function getPendingJoinRequests(roomId: string, userId: string) {
 
   const { data, error } = await supabase
     .from('room_join_requests')
-    .select('*, requester:user_id profiles!user_id(id, username, display_name, avatar_url)')
+    .select('*, requester:profiles!user_id(id, username, display_name, avatar_url)')
     .eq('room_id', roomId)
     .eq('status', 'pending')
     .order('created_at', { ascending: true })

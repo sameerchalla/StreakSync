@@ -3,7 +3,7 @@ import { useEffect, useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuthStore } from '../store/authStore'
-import { format, startOfDay } from 'date-fns'
+import { format } from 'date-fns'
 import {
   Trophy,
   CheckCircle,
@@ -48,8 +48,8 @@ export function Dashboard() {
     const browserTimezone = getBrowserTimezone()
     const storedTimezone = profile.timezone || 'UTC'
 
-    // Skip if already in sync or if stored is still the default UTC
-    if (storedTimezone === browserTimezone || storedTimezone === 'UTC') return
+    // Skip if already in sync
+    if (storedTimezone === browserTimezone) return
 
     // Silently sync the timezone
     supabase
@@ -123,15 +123,18 @@ export function Dashboard() {
     enabled: !!user,
   })
 
+  const tz = profile?.timezone || getBrowserTimezone()
+  const todayStr = todayInTimezone(tz)
+
   const { data: todayCheckins } = useQuery({
-    queryKey: ['today-checkins', user?.id],
+    queryKey: ['today-checkins', user?.id, todayStr],
     queryFn: async () => {
-      const today = format(startOfDay(new Date()), 'yyyy-MM-dd')
       const { data, error } = await supabase
         .from('check_ins')
         .select('room_id')
         .eq('user_id', user?.id)
-        .eq('check_in_date', today)
+        .eq('check_in_date', todayStr)
+        .eq('completed', true)
       if (error) throw error
       return data
     },
@@ -140,18 +143,19 @@ export function Dashboard() {
 
   // Fetch check-in dates for the last 7 days
   const { data: last7DaysCheckins } = useQuery({
-    queryKey: ['last7days-checkins', user?.id],
+    queryKey: ['last7days-checkins', user?.id, todayStr],
     queryFn: async () => {
       if (!user) return []
-      const today = new Date()
-      const sevenDaysAgo = new Date(today)
-      sevenDaysAgo.setDate(today.getDate() - 6)
+      const sevenDaysAgo = new Date()
+      sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 6)
+      const sevenDaysAgoStr = todayInTimezone(tz, sevenDaysAgo)
       const { data, error } = await supabase
         .from('check_ins')
         .select('check_in_date')
         .eq('user_id', user.id)
-        .gte('check_in_date', format(startOfDay(sevenDaysAgo), 'yyyy-MM-dd'))
-        .lte('check_in_date', format(startOfDay(today), 'yyyy-MM-dd'))
+        .eq('completed', true)
+        .gte('check_in_date', sevenDaysAgoStr)
+        .lte('check_in_date', todayStr)
       if (error) throw error
       return data?.map((c: any) => c.check_in_date) || []
     },
@@ -167,6 +171,7 @@ export function Dashboard() {
         .from('check_ins')
         .select('check_in_date')
         .eq('user_id', user.id)
+        .eq('completed', true)
       if (error) throw error
       return data?.map((c: any) => c.check_in_date) || []
     },
@@ -174,7 +179,7 @@ export function Dashboard() {
   })
 
   // Calculate real streaks from check-in data
-  const realCurrentStreak = useMemo(() => calculateStreak(allCheckInDates), [allCheckInDates])
+  const realCurrentStreak = useMemo(() => calculateStreak(allCheckInDates, todayStr), [allCheckInDates, todayStr])
   const realLongestStreak = useMemo(() => calculateLongestStreak(allCheckInDates), [allCheckInDates])
 
   // Fetch member counts for user's rooms (now included in rooms_with_stats)
@@ -214,6 +219,7 @@ export function Dashboard() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['today-checkins'] })
       queryClient.invalidateQueries({ queryKey: ['user-rooms'] })
+      queryClient.invalidateQueries({ queryKey: ['my-rooms'] })
       queryClient.invalidateQueries({ queryKey: ['user-room-streaks'] })
       queryClient.invalidateQueries({ queryKey: ['last7days-checkins'] })
       queryClient.invalidateQueries({ queryKey: ['all-checkin-dates', user?.id] })
@@ -362,7 +368,7 @@ export function Dashboard() {
           <div className="space-y-3">
             {displayRooms.map((room: any) => {
               const hasCheckedIn = checkedInRoomIds.has(room.id)
-              const isCheckingIn = checkInMutation.isPending
+              const isCheckingIn = checkInMutation.isPending && checkInMutation.variables === room.id
               const progress = Math.min((room.current_room_streak / room.streak_goal) * 100, 100)
 
               return (

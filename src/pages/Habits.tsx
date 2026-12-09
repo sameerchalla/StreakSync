@@ -165,7 +165,7 @@ export function Habits() {
           <span className="text-2xl font-bold text-text">
             {
               displayHabits.filter((h: any) =>
-                h.habit_logs?.some((l: any) => l.completed_date === today)
+                h.habit_logs?.some((l: any) => l.completed && l.completed_date === today)
               ).length
             }
           </span>
@@ -181,7 +181,7 @@ export function Habits() {
                 const dates = (h.habit_logs || [])
                   .filter((l: any) => l.completed)
                   .map((l: any) => l.completed_date)
-                return calculateStreak(dates)
+                return calculateStreak(dates, today)
               }),
               0
             )}
@@ -198,11 +198,11 @@ export function Habits() {
               // Calculate possible slots based on days since habit creation (max 30)
               // Use timezone-aware today for consistent date calculation
               const possibleSlots = displayHabits.reduce((sum: number, h: any) => {
-                const createdAt = new Date(h.created_at)
-                // Parse the timezone-aware today string back to a Date for calculation
+                const createdStr = todayInTimezone(tz, new Date(h.created_at))
+                const createdDate = new Date(createdStr + 'T00:00:00')
                 const todayDate = new Date(today + 'T00:00:00')
-                const daysSinceCreation = Math.floor((todayDate.getTime() - createdAt.getTime()) / (1000 * 60 * 60 * 24))
-                const daysToCount = Math.min(Math.max(daysSinceCreation + 1, 0), 30)
+                const daysSinceCreation = Math.floor((todayDate.getTime() - createdDate.getTime()) / (1000 * 60 * 60 * 24))
+                const daysToCount = Math.min(Math.max(daysSinceCreation + 1, 1), 30)
                 return sum + daysToCount
               }, 0)
               if (possibleSlots === 0) return '0%'
@@ -247,7 +247,7 @@ export function Habits() {
               .filter((l: any) => l.completed)
               .map((l: any) => l.completed_date)
             const completedToday = dates.includes(today)
-            const streak = calculateStreak(dates)
+            const streak = calculateStreak(dates, today)
             const heatmap = generateHeatmapData(dates, 90)
 
             return (
@@ -276,7 +276,7 @@ export function Habits() {
                   <div className="flex items-center gap-2">
                     <button
                       onClick={() => logMutation.mutate({ habitId: habit.id, date: today })}
-                      disabled={completedToday}
+                      disabled={completedToday || (logMutation.isPending && logMutation.variables?.habitId === habit.id)}
                       className={clsx(
                         'px-6 py-2 rounded-lg font-semibold transition-all',
                         completedToday

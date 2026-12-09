@@ -127,7 +127,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 })}
               </nav>
               <div className="p-3 border-t border-border space-y-1">
-                <button onClick={() => { toggleTheme(); setMobileOpen(false) }} className="flex items-center gap-3 px-3 py-3 rounded-xl text-sm font-medium text-muted hover:text-text transition-all w-full text-left"><Sun className="w-5 h-5" /><span>{theme === 'dark' ? 'Light Mode' : 'Dark Mode'}</span></button>
+                <button onClick={() => { toggleTheme(); setMobileOpen(false) }} className="flex items-center gap-3 px-3 py-3 rounded-xl text-sm font-medium text-muted hover:text-text transition-all w-full text-left">{theme === 'dark' ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}<span>{theme === 'dark' ? 'Light Mode' : 'Dark Mode'}</span></button>
                 <button onClick={() => { handleSignOut(); setMobileOpen(false) }} className="flex items-center gap-3 px-3 py-3 rounded-xl text-sm font-medium text-danger/80 hover:text-danger transition-all w-full text-left"><LogOut className="w-5 h-5" /><span>Sign Out</span></button>
               </div>
             </aside>

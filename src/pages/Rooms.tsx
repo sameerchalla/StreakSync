@@ -133,37 +133,6 @@ export function Rooms() {
     enabled: !!user,
   })
 
-  // Fetch room check-ins for room streak calculation
-  const { data: roomCheckIns = {} } = useQuery({
-    queryKey: ['room-checkins-for-streak'],
-    queryFn: async () => {
-      if (!user) return {}
-      const { data, error } = await supabase
-        .from('check_ins')
-        .select('room_id, check_in_date')
-
-      if (error) {
-        console.error('Room checkins query error:', error)
-        return {}
-      }
-
-      const result: Record<string, string[]> = {}
-      ;(data || []).forEach((c: any) => {
-        if (!result[c.room_id]) result[c.room_id] = []
-        result[c.room_id].push(c.check_in_date)
-      })
-      return result
-    },
-    enabled: !!user,
-  })
-
-  // Helper: calculate room current streak from check-in dates
-  const calculateRoomStreak = (roomId: string): number => {
-    const dates = roomCheckIns[roomId] || []
-    if (!dates.length) return 0
-    return calculateStreak(dates)
-  }
-
   // Join room from card mutation
   const cardJoinMutation = useMutation({
     mutationFn: async (targetRoom: any) => {
@@ -179,7 +148,7 @@ export function Rooms() {
     onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ['rooms'] })
       queryClient.invalidateQueries({ queryKey: ['user-rooms'] })
-      queryClient.invalidateQueries({ queryKey: ['joined-rooms'] })
+      queryClient.invalidateQueries({ queryKey: ['my-rooms'] })
       queryClient.invalidateQueries({ queryKey: ['user-room-streaks'] })
       if (res.isPrivate) {
         toast.success(`Join request sent for ${res.roomName}. Waiting for owner approval.`)
@@ -246,7 +215,7 @@ export function Rooms() {
         toast.success(`Joined ${result.room.name}!`)
         queryClient.invalidateQueries({ queryKey: ['rooms'] })
         queryClient.invalidateQueries({ queryKey: ['user-rooms'] })
-        queryClient.invalidateQueries({ queryKey: ['joined-rooms'] })
+        queryClient.invalidateQueries({ queryKey: ['my-rooms'] })
         queryClient.invalidateQueries({ queryKey: ['user-room-streaks'] })
       } else if (result.status === 'pending') {
         toast.success('Join request sent. Waiting for owner approval.')
@@ -501,10 +470,10 @@ export function Rooms() {
                   key={room.id}
                   room={room}
                   onJoin={() => cardJoinMutation.mutate(room)}
-                  isJoining={cardJoinMutation.isPending}
+                  isJoining={cardJoinMutation.isPending && cardJoinMutation.variables?.id === room.id}
                   hasJoined={joinedRoomIds.includes(room.id)}
                   userStreak={userStreaks[room.id] || 0}
-                  roomStreak={calculateRoomStreak(room.id)}
+                  roomStreak={room.current_room_streak || 0}
                 />
               ))}
             </div>
@@ -521,10 +490,10 @@ export function Rooms() {
                   key={room.id}
                   room={room}
                   onJoin={() => cardJoinMutation.mutate(room)}
-                  isJoining={cardJoinMutation.isPending}
+                  isJoining={cardJoinMutation.isPending && cardJoinMutation.variables?.id === room.id}
                   hasJoined={true}
                   userStreak={userStreaks[room.id] || 0}
-                  roomStreak={calculateRoomStreak(room.id)}
+                  roomStreak={room.current_room_streak || 0}
                 />
               ))}
             </div>

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
 import { useAuthStore } from '../store/authStore'
 import { ArrowLeft, Loader2, Copy, Check } from 'lucide-react'
@@ -21,6 +21,7 @@ const ROOM_COLORS = [
 
 export function CreateRoom() {
   const user = useAuthStore((state) => state.user)
+  const queryClient = useQueryClient()
 
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
@@ -29,7 +30,7 @@ export function CreateRoom() {
   const [color, setColor] = useState('#6366F1')
   const [streakGoal, setStreakGoal] = useState(30)
   const [streakMinMembers, setStreakMinMembers] = useState(1)
-  const [frequency, setFrequency] = useState<number>(1)
+  const [frequency, setFrequency] = useState<'daily' | 'weekly' | 'custom'>('daily')
   const [visibility, setVisibility] = useState<'public' | 'private'>('public')
   const [createdRoom, setCreatedRoom] = useState<any>(null)
   const [copied, setCopied] = useState(false)
@@ -46,7 +47,7 @@ export function CreateRoom() {
           color,
           streak_goal: streakGoal,
           streak_min_members: streakMinMembers,
-          frequency: frequency === 1 ? 'daily' : 'weekly',
+          frequency,
           created_by: user?.id,
           is_public: visibility === 'public',
           visibility,
@@ -75,6 +76,9 @@ export function CreateRoom() {
       return data
     },
     onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ['rooms'] })
+      queryClient.invalidateQueries({ queryKey: ['my-rooms'] })
+      queryClient.invalidateQueries({ queryKey: ['user-rooms'] })
       setCreatedRoom(data)
       toast.success('Room created successfully!')
     },
@@ -290,41 +294,39 @@ export function CreateRoom() {
             </p>
           </div>
 
-          {/* Streak Min Members (Quorum) — percentage */}
+          {/* Streak Min Members (Quorum) */}
           <div>
             <label className="block text-sm font-medium text-text mb-2">
-              Members needed for room streak (%)
+              Minimum members needed for room streak
             </label>
             <input
               type="number"
               value={streakMinMembers}
-              onChange={(e) => setStreakMinMembers(parseInt(e.target.value) || 50)}
-              min={10}
+              onChange={(e) => setStreakMinMembers(Math.max(1, parseInt(e.target.value) || 1))}
+              min={1}
               max={100}
-              step={10}
+              step={1}
               className="w-full px-4 py-3 bg-background border border-border rounded-lg text-text focus:outline-none focus:border-primary transition-colors"
             />
             <p className="text-xs text-muted mt-2">
-              Percentage of members that must check in to maintain streak (e.g., 50%).
+              Number of distinct members that must check in each day to maintain the room streak (default: 1).
             </p>
           </div>
 
           {/* Frequency */}
           <div>
-            <label className="block text-sm font-medium text-text mb-2">Check-in Frequency (days)</label>
+            <label className="block text-sm font-medium text-text mb-2">Check-in Frequency</label>
             <select
               value={frequency}
-              onChange={(e) => setFrequency(parseInt(e.target.value))}
+              onChange={(e) => setFrequency(e.target.value as 'daily' | 'weekly' | 'custom')}
               className="w-full px-4 py-3 bg-background border border-border rounded-lg text-text focus:outline-none focus:border-primary transition-colors"
             >
-              {Array.from({ length: 14 }, (_, i) => i + 1).map((days) => (
-                <option key={days} value={days}>
-                  {days} {days === 1 ? 'day' : 'days'}
-                </option>
-              ))}
+              <option value="daily">Daily</option>
+              <option value="weekly">Weekly</option>
+              <option value="custom">Custom</option>
             </select>
             <p className="text-xs text-muted mt-2">
-              How often members should check in (1–14 days).
+              How often members should check in.
             </p>
           </div>
 

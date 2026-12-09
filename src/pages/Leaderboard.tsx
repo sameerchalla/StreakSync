@@ -11,6 +11,7 @@ import {
   Users,
 } from 'lucide-react'
 import { getStreakFireEmoji, calculateLevel, calculateStreak, calculateLongestStreak } from '../lib/streakUtils'
+import { getBrowserTimezone, todayInTimezone } from '../lib/timezone'
 import { clsx } from 'clsx'
 
 interface LeaderboardEntry {
@@ -51,6 +52,7 @@ export function Leaderboard() {
       const { data, error } = await supabase
         .from('check_ins')
         .select('user_id, check_in_date')
+        .eq('completed', true)
         .in('user_id', (profiles || []).map((p: any) => p.id))
       if (error) return []
       return data || []
@@ -69,10 +71,11 @@ export function Leaderboard() {
   }, [allCheckins])
 
   // Add rank to each entry with calculated streaks
+  const todayStr = todayInTimezone(getBrowserTimezone())
   const displayLeaderboard: LeaderboardEntry[] = useMemo(() => {
     const entries = (profiles || []).map((p, index) => {
       const userCheckins = checkinsByUser[p.id] || []
-      const currentStreak = calculateStreak(userCheckins)
+      const currentStreak = calculateStreak(userCheckins, todayStr)
       const longestStreak = calculateLongestStreak(userCheckins)
 
       return {
@@ -93,7 +96,7 @@ export function Leaderboard() {
 
     // Re-rank after sorting
     return entries.map((entry, index) => ({ ...entry, rank: index + 1 }))
-  }, [profiles, checkinsByUser])
+  }, [profiles, checkinsByUser, todayStr])
 
   // Find current user's entry
   const currentUserEntry = displayLeaderboard.find((entry) => entry.id === user?.id)

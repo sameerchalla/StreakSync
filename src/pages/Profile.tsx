@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
 import { useAuthStore } from '../store/authStore'
-import { format, subDays } from 'date-fns'
+import { format, subDays, parseISO } from 'date-fns'
 import {
   Flame,
   Trophy,
@@ -10,6 +10,7 @@ import {
   Edit3,
 } from 'lucide-react'
 import { calculateLevel, getStreakFireEmoji, generateHeatmapData, calculateStreak, calculateLongestStreak } from '../lib/streakUtils'
+import { getBrowserTimezone, todayInTimezone } from '../lib/timezone'
 import { clsx } from 'clsx'
 import { useState, useMemo } from 'react'
 import { toast } from 'sonner'
@@ -41,6 +42,7 @@ export function Profile() {
         .from('check_ins')
         .select('check_in_date')
         .eq('user_id', user?.id)
+        .eq('completed', true)
       if (error) throw error
       return data?.map((c) => c.check_in_date) || []
     },
@@ -48,7 +50,8 @@ export function Profile() {
   })
 
   // Calculate real streaks from check-in data
-  const realCurrentStreak = useMemo(() => calculateStreak(checkins || []), [checkins])
+  const todayStr = todayInTimezone(profile?.timezone || getBrowserTimezone())
+  const realCurrentStreak = useMemo(() => calculateStreak(checkins || [], todayStr), [checkins, todayStr])
   const realLongestStreak = useMemo(() => calculateLongestStreak(checkins || []), [checkins])
 
   // Fetch global leaderboard for Top 10 achievement
@@ -294,7 +297,7 @@ export function Profile() {
           <div className="flex items-end justify-between gap-2 h-24">
             {last7Days.map((date) => {
               const hasCheckin = displayCheckins.includes(date)
-              const dayName = format(new Date(date), 'EEE')
+              const dayName = format(parseISO(date), 'EEE')
               return (
                 <div key={date} className="flex-1 flex flex-col items-center gap-2">
                   <div

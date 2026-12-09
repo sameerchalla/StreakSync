@@ -213,25 +213,18 @@ describe('Private & Public Room Operations', () => {
   // -------------------------------------------------------------
   describe('getMyJoinRequest', () => {
     it('returns the existing request for user and room', async () => {
-      const mockSelect = vi.fn().mockReturnThis()
-      const mockEq1 = vi.fn().mockReturnThis()
-      const mockEq2 = vi.fn().mockReturnThis()
-      const mockSingle = vi.fn().mockResolvedValue({
+      const mockMaybeSingle = vi.fn().mockResolvedValue({
         data: { id: 'req-1', room_id: 'room-priv', user_id: 'user-2', status: 'pending' },
         error: null,
       })
+      const mockLimit = vi.fn().mockReturnValue({ maybeSingle: mockMaybeSingle })
+      const mockOrder = vi.fn().mockReturnValue({ limit: mockLimit })
+      const mockEq2 = vi.fn().mockReturnValue({ order: mockOrder })
+      const mockEq1 = vi.fn().mockReturnValue({ eq: mockEq2 })
+      const mockSelect = vi.fn().mockReturnValue({ eq: mockEq1 })
 
       vi.mocked(supabase.from).mockReturnValue({
         select: mockSelect,
-      } as any)
-      mockSelect.mockReturnValue({
-        eq: mockEq1,
-      } as any)
-      mockEq1.mockReturnValue({
-        eq: mockEq2,
-      } as any)
-      mockEq2.mockReturnValue({
-        single: mockSingle,
       } as any)
 
       const result = await getMyJoinRequest('room-priv', 'user-2')
@@ -239,25 +232,18 @@ describe('Private & Public Room Operations', () => {
     })
 
     it('returns null if no join request exists', async () => {
-      const mockSelect = vi.fn().mockReturnThis()
-      const mockEq1 = vi.fn().mockReturnThis()
-      const mockEq2 = vi.fn().mockReturnThis()
-      const mockSingle = vi.fn().mockResolvedValue({
+      const mockMaybeSingle = vi.fn().mockResolvedValue({
         data: null,
         error: { message: 'Row not found' },
       })
+      const mockLimit = vi.fn().mockReturnValue({ maybeSingle: mockMaybeSingle })
+      const mockOrder = vi.fn().mockReturnValue({ limit: mockLimit })
+      const mockEq2 = vi.fn().mockReturnValue({ order: mockOrder })
+      const mockEq1 = vi.fn().mockReturnValue({ eq: mockEq2 })
+      const mockSelect = vi.fn().mockReturnValue({ eq: mockEq1 })
 
       vi.mocked(supabase.from).mockReturnValue({
         select: mockSelect,
-      } as any)
-      mockSelect.mockReturnValue({
-        eq: mockEq1,
-      } as any)
-      mockEq1.mockReturnValue({
-        eq: mockEq2,
-      } as any)
-      mockEq2.mockReturnValue({
-        single: mockSingle,
       } as any)
 
       const result = await getMyJoinRequest('room-priv', 'user-3')
