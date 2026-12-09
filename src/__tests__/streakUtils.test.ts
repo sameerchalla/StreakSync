@@ -198,8 +198,6 @@ describe('todayInTimezone', () => {
 
   it('returns same date for UTC at midnight', () => {
     const utcDate = todayInTimezone('UTC')
-    const expected = new Date().toISOString().split('T')[0]
-    // May differ if local time != UTC
     expect(utcDate).toBeDefined()
   })
 
@@ -247,7 +245,7 @@ describe('Room streak with quorum simulation', () => {
 
     // Filter to qualifying days
     const qualifyingDates = Object.entries(dailyCounts)
-      .filter(([_, members]) => members.size >= quorum)
+      .filter(([, members]) => members.size >= quorum)
       .map(([date]) => date)
       .sort((a, b) => b.localeCompare(a)) // newest first
 
@@ -345,12 +343,6 @@ describe('Timezone around midnight', () => {
     // - When it's 2024-01-01 20:00 UTC, it's 2024-01-02 08:00 local
     // The DB would record 2024-01-02 as the local date
 
-    // Simulate what the DB would compute
-    const utcDate = new Date().toISOString() // e.g., "2024-01-01T22:00:00.000Z"
-    const expectedLocalDate = utcDate.split('T')[0] // "2024-01-01"
-
-    // In UTC+12, the local date would be one day ahead
-    // But our todayInTimezone function should return the correct local date
     const tz = 'Pacific/Auckland' // UTC+13 in summer
     const localDate = todayInTimezone(tz)
 

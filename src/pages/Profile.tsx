@@ -11,7 +11,8 @@ import {
 } from 'lucide-react'
 import { calculateLevel, getStreakFireEmoji, generateHeatmapData, calculateStreak, calculateLongestStreak } from '../lib/streakUtils'
 import { clsx } from 'clsx'
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useMemo } from 'react'
+import { toast } from 'sonner'
 
 export function Profile() {
   const user = useAuthStore((state) => state.user)
@@ -76,7 +77,7 @@ export function Profile() {
 
   const handleSaveDisplayName = async () => {
     if (!newDisplayName.trim()) {
-      alert('Display name cannot be empty')
+      toast.error('Display name cannot be empty')
       return
     }
     try {
@@ -91,18 +92,11 @@ export function Profile() {
       queryClient.invalidateQueries({ queryKey: ['global-leaderboard-profile'] })
       queryClient.invalidateQueries({ queryKey: ['user-rooms'] })
       setEditingDisplayName(false)
+      toast.success('Display name updated!')
     } catch (err: any) {
-      alert('Failed to update display name: ' + err.message)
+      toast.error('Failed to update display name: ' + err.message)
     }
   }
-
-  // Keep the input field in sync with the latest fetched profile data
-  useEffect(() => {
-    if (displayProfile?.display_name !== undefined) {
-      setNewDisplayName(displayProfile.display_name)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [displayProfile?.display_name])
   const heatmapData = generateHeatmapData(displayCheckins, 365)
 
   // Calculate weekly stats

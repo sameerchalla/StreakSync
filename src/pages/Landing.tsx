@@ -47,9 +47,9 @@ export function Landing() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
 
   useEffect(() => {
-    setMounted(true)
+    const mountId = requestAnimationFrame(() => setMounted(true))
     const canvas = canvasRef.current
-    if (!canvas) return
+    if (!canvas) return () => cancelAnimationFrame(mountId)
 
     const ctx = canvas.getContext('2d')
     if (!ctx) return
@@ -111,7 +111,10 @@ export function Landing() {
     }
 
     animate()
-    return () => cancelAnimationFrame(animId)
+    return () => {
+      cancelAnimationFrame(mountId)
+      cancelAnimationFrame(animId)
+    }
   }, [])
 
   return (

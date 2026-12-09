@@ -3,7 +3,6 @@ import { useParams, Link } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
 import { useAuthStore } from '../store/authStore'
-import { format, startOfDay, subDays } from 'date-fns'
 import {
   ArrowLeft,
   Flame,
@@ -213,28 +212,10 @@ export function RoomDetail() {
   // Calculate room current streak and longest streak
   const { streak: roomCurrentStreak, longestStreak: roomLongestStreak } = useMemo(() => {
     if (!roomCheckIns.length) return { streak: 0, longestStreak: 0 }
-
-    const today = startOfDay(new Date())
-    const yesterday = subDays(today, 1)
-    const dateSet = new Set(roomCheckIns)
-
-    let currentStreak = 0
-    const hasToday = dateSet.has(format(today, 'yyyy-MM-dd'))
-    const hasYesterday = dateSet.has(format(yesterday, 'yyyy-MM-dd'))
-
-    if (!hasToday && !hasYesterday) {
-      // No recent check-in, streak is 0
-    } else {
-      const recentDates = roomCheckIns.filter((d) => {
-        const date = new Date(d)
-        const daysAgo = Math.floor((new Date().getTime() - date.getTime()) / (1000 * 60 * 60 * 24))
-        return daysAgo <= 60
-      })
-      currentStreak = calculateStreak(recentDates)
+    return {
+      streak: calculateStreak(roomCheckIns),
+      longestStreak: calculateLongestStreak(roomCheckIns),
     }
-
-    const longestStreak = calculateLongestStreak(roomCheckIns)
-    return { streak: currentStreak, longestStreak }
   }, [roomCheckIns])
 
   // Fetch leaderboard
@@ -262,32 +243,22 @@ export function RoomDetail() {
         .eq('completed', true)
       if (ciErr) throw ciErr
 
-      const today = startOfDay(new Date())
       const rows = members.map((m: any) => {
-        const dates = new Set(
-          (checkins || [])
-            .filter((c: any) => c.user_id === m.user_id)
-            .map((c: any) => c.check_in_date)
+        const dates = Array.from(
+          new Set(
+            (checkins || [])
+              .filter((c: any) => c.user_id === m.user_id)
+              .map((c: any) => c.check_in_date)
+          )
         )
-        const totalCheckins = dates.size
-
-        let streak = 0
-        let cursor = today
-        if (!dates.has(format(cursor, 'yyyy-MM-dd'))) {
-          cursor = subDays(cursor, 1)
-        }
-        while (dates.has(format(cursor, 'yyyy-MM-dd'))) {
-          streak += 1
-          cursor = subDays(cursor, 1)
-        }
 
         return {
           id: m.user_id,
           username: m.profiles?.username || '',
           display_name: m.profiles?.display_name || m.profiles?.username || 'Member',
           avatar_url: m.profiles?.avatar_url || null,
-          streak,
-          total_checkins: totalCheckins,
+          streak: calculateStreak(dates),
+          total_checkins: dates.length,
         }
       })
 
@@ -836,15 +807,18 @@ export function RoomDetail() {
   )
 }
 
+const CONFETTI_COLORS = ['#F97316', '#6366F1', '#22C55E', '#F59E0B', '#EF4444']
+
 function ConfettiEffect() {
-  const colors = ['#F97316', '#6366F1', '#22C55E', '#F59E0B', '#EF4444']
-  const confettiPieces = Array.from({ length: 50 }, (_, i) => ({
-    id: i,
-    left: Math.random() * 100,
-    delay: Math.random() * 0.5,
-    color: colors[Math.floor(Math.random() * colors.length)],
-    size: Math.random() * 8 + 4,
-  }))
+  const [confettiPieces] = useState(() =>
+    Array.from({ length: 50 }, (_, i) => ({
+      id: i,
+      left: Math.random() * 100,
+      delay: Math.random() * 0.5,
+      color: CONFETTI_COLORS[Math.floor(Math.random() * CONFETTI_COLORS.length)],
+      size: Math.random() * 8 + 4,
+    }))
+  )
 
   return (
     <div className="fixed inset-0 pointer-events-none z-50">

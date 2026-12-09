@@ -19,14 +19,6 @@ import { getStreakFireEmoji, calculateStreak } from '../lib/streakUtils'
 import { findRoomByCode, joinPublicRoom, requestJoinPrivateRoom, getMyJoinRequest } from '../lib/roomOperations'
 import { toast } from 'sonner'
 
-// Helper to format date as yyyy-MM-dd (local timezone)
-const formatYmd = (d: Date): string => {
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
-  return `${y}-${m}-${day}`
-}
-
 type JoinCodeState =
   | { status: 'idle' }
   | { status: 'loading' }
@@ -126,26 +118,14 @@ export function Rooms() {
       }
 
       const result: Record<string, number> = {}
-      const byRoom: Record<string, Set<string>> = {}
+      const byRoom: Record<string, string[]> = {}
       ;(data || []).forEach((c: any) => {
-        if (!byRoom[c.room_id]) byRoom[c.room_id] = new Set()
-        byRoom[c.room_id].add(c.check_in_date)
+        if (!byRoom[c.room_id]) byRoom[c.room_id] = []
+        byRoom[c.room_id].push(c.check_in_date)
       })
 
-      const today = new Date()
-      today.setHours(0, 0, 0, 0)
-
       Object.entries(byRoom).forEach(([roomId, dates]) => {
-        let streak = 0
-        let cursor = new Date(today)
-        if (!dates.has(formatYmd(cursor))) {
-          cursor.setDate(cursor.getDate() - 1)
-        }
-        while (dates.has(formatYmd(cursor))) {
-          streak++
-          cursor.setDate(cursor.getDate() - 1)
-        }
-        result[roomId] = streak
+        result[roomId] = calculateStreak(dates)
       })
 
       return result
@@ -298,9 +278,6 @@ export function Rooms() {
       setJoinCodeState({ status: 'idle' })
     }
   }
-
-  // Filter public rooms by search (remove old filter logic, use filteredPublic)
-  // (filteredPublic defined above)
 
   // Render join code status message
   const renderJoinCodeStatus = () => {

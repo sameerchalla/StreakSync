@@ -15,6 +15,7 @@ import { supabase } from '../lib/supabase'
 vi.mock('../lib/supabase', () => {
   const mockSupabase = {
     from: vi.fn(),
+    rpc: vi.fn(),
   }
   return { supabase: mockSupabase }
 })
@@ -97,6 +98,10 @@ describe('Private & Public Room Operations', () => {
       mockEq.mockReturnValue({
         single: mockSingle,
       } as any)
+      vi.mocked(supabase.rpc).mockResolvedValue({
+        data: null,
+        error: null,
+      } as any)
 
       const result = await findRoomByCode('NONEXIST')
       expect(result).toBeNull()
@@ -108,6 +113,13 @@ describe('Private & Public Room Operations', () => {
   // -------------------------------------------------------------
   describe('joinPublicRoom', () => {
     it('creates a room_members record directly', async () => {
+      const mockSelectExisting = vi.fn().mockReturnValue({
+        eq: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+          }),
+        }),
+      })
       const mockInsert = vi.fn().mockReturnThis()
       const mockSelect = vi.fn().mockReturnThis()
       const mockSingle = vi.fn().mockResolvedValue({
@@ -116,6 +128,7 @@ describe('Private & Public Room Operations', () => {
       })
 
       vi.mocked(supabase.from).mockReturnValue({
+        select: mockSelectExisting,
         insert: mockInsert,
       } as any)
       mockInsert.mockReturnValue({
@@ -131,6 +144,13 @@ describe('Private & Public Room Operations', () => {
     })
 
     it('throws error when database rejects join (e.g., duplicate membership)', async () => {
+      const mockSelectExisting = vi.fn().mockReturnValue({
+        eq: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+          }),
+        }),
+      })
       const mockInsert = vi.fn().mockReturnThis()
       const mockSelect = vi.fn().mockReturnThis()
       const mockSingle = vi.fn().mockResolvedValue({
@@ -139,6 +159,7 @@ describe('Private & Public Room Operations', () => {
       })
 
       vi.mocked(supabase.from).mockReturnValue({
+        select: mockSelectExisting,
         insert: mockInsert,
       } as any)
       mockInsert.mockReturnValue({
@@ -265,10 +286,11 @@ describe('Private & Public Room Operations', () => {
         error: null,
       })
 
-      // Mock step 3: insert membership
-      const mockInsertMem = vi.fn().mockResolvedValue({
+      // Mock step 3: insert membership via RPC
+      vi.mocked(supabase.rpc).mockResolvedValue({
+        data: null,
         error: null,
-      })
+      } as any)
 
       // Mock step 4: update request status
       const mockUpdateReq = vi.fn().mockReturnThis()
@@ -289,19 +311,14 @@ describe('Private & Public Room Operations', () => {
             select: mockSelectRoom.mockReturnValue({ eq: mockEqRoom.mockReturnValue({ single: mockSingleRoom }) }),
           } as any
         }
-        if (table === 'room_members') {
-          return {
-            insert: mockInsertMem,
-          } as any
-        }
         return {} as any
       })
 
       const result = await acceptJoinRequest('req-1', 'owner-id')
       expect(result).toEqual({ accepted: true })
-      expect(mockInsertMem).toHaveBeenCalledWith({
-        user_id: 'user-requester',
-        room_id: 'room-priv',
+      expect(supabase.rpc).toHaveBeenCalledWith('insert_room_member', {
+        p_user_id: 'user-requester',
+        p_room_id: 'room-priv',
       })
     })
 
